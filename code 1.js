@@ -1,4 +1,4 @@
-const CACHE_NAME = "nota-kwitansi-v5";
+const CACHE_NAME = "nota-kwitansi-v6";
 const ASSETS = [
   "./",
   "./index.html",
@@ -27,7 +27,6 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
 
-  // Jangan cache request ke Google Apps Script (aktivasi lisensi harus cek server)
   if (url.hostname.includes("script.google.com") || url.hostname.includes("script.googleusercontent.com")) {
     return;
   }
