@@ -1,4 +1,4 @@
-const CACHE_NAME = "nota-kwitansi-v6";
+const CACHE_NAME = "notakilat-v7";
 const ASSETS = [
   "./",
   "./index.html",
