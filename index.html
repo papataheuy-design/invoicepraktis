@@ -420,7 +420,7 @@
   <main class="container">
     <div class="cross-sell-strip no-print">
       <span>Biar harga jual nggak kepepet margin — cek modal di <strong>Kalkulator HPP PO</strong>.</span>
-      <a href="https://sites.google.com/view/catatankonveksi/hitung-rugi" target="_blank" rel="noopener" class="cross-sell-btn">Cek HPP</a>
+      <a href="https://sites.google.com/view/catatankonveksi" target="_blank" rel="noopener" class="cross-sell-btn">Cek HPP</a>
     </div>
 
     <section id="formTab" class="tab-panel">
@@ -504,7 +504,6 @@
           <button type="button" class="btn btn-soft" id="btPrintBtn">Bluetooth</button>
         </div>
 
-        <!-- Muncul hanya saat sudah mentok 50 nota & belum Pro -->
         <div id="proPromptBox" class="pro-prompt-box hidden">
           <div>
             <strong>Lanjut simpan nota tanpa batas?</strong>
@@ -623,6 +622,86 @@
 
     function generateDeviceId() {
       return "DEV-" + Math.random().toString(36).slice(2, 7).toUpperCase() + "-" + Date.now().toString(36).toUpperCase();
+    }
+
+    function requestAppsScriptJsonp(paramsObj, timeoutMs = 12000) {
+      return new Promise((resolve, reject) => {
+        const cbName = "__nkLicCb_" + Date.now() + "_" + Math.floor(Math.random() * 1e6);
+        const script = document.createElement("script");
+        let settled = false;
+
+        const cleanup = () => {
+          if (window[cbName]) delete window[cbName];
+          if (script.parentNode) script.parentNode.removeChild(script);
+        };
+
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(new Error("Timeout"));
+        }, timeoutMs);
+
+        window[cbName] = (data) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          cleanup();
+          resolve(data);
+        };
+
+        const qs = new URLSearchParams({ ...paramsObj, callback: cbName });
+        script.src = `${APPS_SCRIPT_URL}?${qs.toString()}`;
+        script.async = true;
+        script.onerror = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          cleanup();
+          reject(new Error("Script load error"));
+        };
+
+        document.body.appendChild(script);
+      });
+    }
+
+    async function activateLicenseViaSheet() {
+      const code = (document.getElementById("licenseInput").value || "").trim().toUpperCase();
+      if (!code) return showToast("Masukkan kode lisensi dulu");
+
+      const btn = document.getElementById("activateLicBtn");
+      btn.disabled = true;
+      btn.textContent = "Mengecek...";
+
+      try {
+        let data = null;
+        try {
+          data = await requestAppsScriptJsonp({
+            action: "activate",
+            code,
+            device: usageMeta.deviceId
+          });
+        } catch (_) {
+          const url = `${APPS_SCRIPT_URL}?action=activate&code=${encodeURIComponent(code)}&device=${encodeURIComponent(usageMeta.deviceId)}`;
+          const resp = await fetch(url, { method: "GET", cache: "no-store" });
+          const text = await resp.text();
+          data = JSON.parse(text);
+        }
+
+        if (data && data.ok) {
+          licenseState = { active: true, code, activatedAt: new Date().toISOString().slice(0, 10) };
+          await idbPut("meta", { key: "licenseState", value: licenseState });
+          renderLicenseUI();
+          showToast(data.message || "Lisensi Pro berhasil aktif!");
+        } else {
+          showToast((data && data.message) || "Kode tidak valid");
+        }
+      } catch (err) {
+        showToast("Gagal sinkron lisensi. Pastikan deploy Apps Script akses Anyone & versi baru.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Aktifkan";
+      }
     }
 
     function addItemRow(item = { name: "", qty: 1, unit: "pcs", price: 0 }) {
@@ -903,36 +982,6 @@
       } else {
         proTag.classList.add("hidden");
         statusEl.textContent = "Status: Gratis";
-      }
-    }
-
-    async function activateLicenseViaSheet() {
-      const code = (document.getElementById("licenseInput").value || "").trim().toUpperCase();
-      if (!code) return showToast("Masukkan kode lisensi dulu");
-      if (!navigator.onLine) return showToast("Nyalakan internet sebentar untuk aktivasi kode");
-
-      const btn = document.getElementById("activateLicBtn");
-      btn.disabled = true;
-      btn.textContent = "Mengecek...";
-
-      try {
-        const url = `${APPS_SCRIPT_URL}?action=activate&code=${encodeURIComponent(code)}&device=${encodeURIComponent(usageMeta.deviceId)}`;
-        const resp = await fetch(url, { method: "GET" });
-        const data = await resp.json();
-
-        if (data && data.ok) {
-          licenseState = { active: true, code, activatedAt: new Date().toISOString().slice(0, 10) };
-          await idbPut("meta", { key: "licenseState", value: licenseState });
-          renderLicenseUI();
-          showToast(data.message || "Lisensi Pro berhasil aktif!");
-        } else {
-          showToast((data && data.message) || "Kode tidak valid");
-        }
-      } catch (err) {
-        showToast("Gagal terhubung ke server lisensi. Cek koneksi internet.");
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Aktifkan";
       }
     }
 
